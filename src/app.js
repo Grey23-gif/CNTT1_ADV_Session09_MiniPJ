@@ -9,6 +9,7 @@ const USAGE = [
   '  node src/app.js borrow <mã sách> <mã bạn đọc>   tạo phiếu mượn, hạn trả sau 14 ngày',
   '  node src/app.js return <mã phiếu>               trả sách',
   '  node src/app.js overdue                         phiếu quá hạn chưa trả',
+  '  node src/app.js search "<từ khóa>"                  tìm sách theo tên hoặc tác giả',
 ];
 
 function remainingCopies(book, loans) {
@@ -94,11 +95,44 @@ function returnLoan(params) {
   };
 }
 
+function overdue() {
+  const currentDate = today();
+  const loans = readData('loans')
+    .filter(loan => loan.return_date === null && loan.due_date < currentDate)
+    .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.code.localeCompare(b.code));
+  const lines = loans.map(loan => (
+    `${loan.code} | ${loan.book} | ${loan.reader} | hạn ${formatDate(loan.due_date)} | trễ ${daysBetween(loan.due_date, currentDate)} ngày`
+  ));
+  return { code: 0, lines: lines.length ? lines : ['Không có phiếu quá hạn'] };
+}
+
+function normalizeSearchText(text) {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd');
+}
+
+function search(params) {
+  if (params.length !== 2 || !params[1].trim()) {
+    return { code: 1, errors: ['Cách dùng: node src/app.js search "<từ khóa>"'] };
+  }
+  const keyword = normalizeSearchText(params[1].trim());
+  const books = readData('books');
+  const loans = readData('loans');
+  const matches = books.filter(book => (
+    normalizeSearchText(book.name).includes(keyword) || normalizeSearchText(book.author).includes(keyword)
+  ));
+  return {
+    code: 0,
+    lines: matches.length ? matches.map(book => formatBookLine(book, loans)) : ['Không tìm thấy sách'],
+  };
+}
+
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['borrow', 'S03', 'BD05'].
 // Trả { code: mã thoát, lines: các dòng in ra màn hình (console.log), errors: các dòng báo lỗi (console.error) }.
 function run(params) {
   if (params[0] === 'borrow') return borrow(params);
   if (params[0] === 'return') return returnLoan(params);
+  if (params[0] === 'overdue') return overdue();
+  if (params[0] === 'search') return search(params);
   if (params[0] === 'books') {
     const books = readData('books');
     const loans = readData('loans');
